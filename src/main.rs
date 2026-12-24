@@ -116,11 +116,11 @@ fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
                 }
             },
 
-            ME::TrackNumber(_, _) => if let Some(n) = tag.track() {
+            ME::Track(_, _) => if let Some(n) = tag.track() {
                 if let Some(t) = tag.total_tracks() {
-                    println!("track number: {n}/{t}");
+                    println!("track: {n}/{t}");
                 } else {
-                    println!("track number: {n}");
+                    println!("track: {n}");
                 }
             },
         }
@@ -160,8 +160,8 @@ fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
                 }
             },
 
-            ME::TrackNumber(None, None) => tag.remove_track(),
-            ME::TrackNumber(Some(n), total) => {
+            ME::Track(None, None) => tag.remove_track(),
+            ME::Track(Some(n), total) => {
                 tag.set_track(*n);
                 if let Some(t) = total {
                     tag.set_total_tracks(*t);

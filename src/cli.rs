@@ -6,7 +6,7 @@ pub enum MetadataEntry {
     Genre(Option<String>),
     Year(Option<i32>),
     Disc(Option<u32>, Option<u32>),
-    TrackNumber(Option<u32>, Option<u32>),
+    Track(Option<u32>, Option<u32>),
     // Lyricist,
     // Lyrics,
 }
@@ -31,13 +31,13 @@ impl MetadataEntry {
                         Some( Self::Disc(value_s.parse().ok(), None) )
                     }
                 },
-                "track-number" => {
+                "track" => {
                     if let Some(i) = value_s.find('/') {
                         let n = &value_s[..i];
                         let t = &value_s[i + 1..];
-                        Some( Self::TrackNumber(n.parse().ok(), t.parse().ok()) )
+                        Some( Self::Track(n.parse().ok(), t.parse().ok()) )
                     } else {
-                        Some( Self::TrackNumber(value_s.parse().ok(), None) )
+                        Some( Self::Track(value_s.parse().ok(), None) )
                     }
                 },
                 _ => None,
@@ -51,7 +51,7 @@ impl MetadataEntry {
                 "genre" => Some(Self::Genre(None)),
                 "year" => Some(Self::Year(None)),
                 "disc" => Some(Self::Disc(None, None)),
-                "track-number" => Some(Self::TrackNumber(None, None)),
+                "track" => Some(Self::Track(None, None)),
                 _ => None,
             }
         }
@@ -66,7 +66,7 @@ impl MetadataEntry {
             Self::Genre(None),
             Self::Year(None),
             Self::Disc(None, None),
-            Self::TrackNumber(None, None),
+            Self::Track(None, None),
         ]
     }
 }
