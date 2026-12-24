@@ -28,6 +28,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 
         if args.get.is_empty() && args.set.is_empty() {
+            if args.remove_id3v2
+            && let Err(e) = Tag::remove_from_path(song) {
+                eprintln!("Song {:?} error: {e}", song);
+            }
             continue;
         }
 

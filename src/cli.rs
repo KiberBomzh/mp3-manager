@@ -82,6 +82,7 @@ pub struct Args {
 
     pub show_id3v1: bool,
     pub remove_id3v1: bool,
+    pub remove_id3v2: bool,
 }
 
 impl Args {
@@ -102,6 +103,7 @@ impl Args {
 
         let mut show_id3v1 = false;
         let mut remove_id3v1 = false;
+        let mut remove_id3v2 = false;
 
         let mut parser = lexopt::Parser::from_env();
         while let Some(arg) = parser.next()? {
@@ -149,6 +151,9 @@ impl Args {
                 Long("remove-id3v1") if !remove_id3v1 =>
                     remove_id3v1 = true,
 
+                Long("remove-id3v2") if !remove_id3v2 =>
+                    remove_id3v2 = true,
+
                 _ => return Err(arg.unexpected()),
             }
         }
@@ -158,7 +163,14 @@ impl Args {
         if get_all {
             get = MetadataEntry::all();
         }
+        if remove_id3v2 && (!get.is_empty() || !set.is_empty()) {
+            return Err( "--get or --set must not be used with --remove-id3v2!".into() );
+        }
 
-        Ok(Self {inputs, recursive, count, get, set, force_set, show_id3v1, remove_id3v1})
+        Ok(Self {
+            inputs, recursive, count,
+            get, set, force_set,
+            show_id3v1, remove_id3v1, remove_id3v2,
+        })
     }
 }
