@@ -74,6 +74,7 @@ impl MetadataEntry {
 pub struct Args {
     pub inputs: Vec<String>,
     pub recursive: bool,
+    pub count: bool,
 
     pub get: Vec<MetadataEntry>,
     pub set: Vec<MetadataEntry>,
@@ -90,6 +91,7 @@ impl Args {
 
         let mut inputs = Vec::new();
         let mut recursive = false;
+        let mut count = false;
 
         let mut get_all = false;
         let mut get = Vec::new();
@@ -111,6 +113,9 @@ impl Args {
 
                 Long("recursive") | Short('r') if !recursive =>
                     recursive = true,
+
+                Long("count") if !count =>
+                    count = true,
 
                 Long("get-all") if get.is_empty() => 
                     get_all = true,
@@ -154,6 +159,6 @@ impl Args {
             get = MetadataEntry::all();
         }
 
-        Ok(Self {inputs, recursive, get, set, force_set, show_id3v1, remove_id3v1})
+        Ok(Self {inputs, recursive, count, get, set, force_set, show_id3v1, remove_id3v1})
     }
 }

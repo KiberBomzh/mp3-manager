@@ -27,6 +27,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
 
+        if args.get.is_empty() && args.set.is_empty() {
+            continue;
+        }
+
         let mut tag = if args.force_set {
             Tag::new()
         } else {
@@ -51,6 +55,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Song {:?} error: {e}", song);
             }
         }
+    }
+
+    if args.count {
+        println!("\nSongs total: {}", inputs.len());
     }
 
 
