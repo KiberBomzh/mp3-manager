@@ -4,16 +4,17 @@ pub enum MetadataEntry {
     Album(Option<String>),
     AlbumArtist(Option<String>),
     Genre(Option<String>),
-    Year(Option<usize>),
-    TrackNumber(Option<usize>),
+    Year(Option<i32>),
+    Disc(Option<u32>, Option<u32>),
+    TrackNumber(Option<u32>, Option<u32>),
     // Lyricist,
     // Lyrics,
 }
 impl MetadataEntry {
     fn from(s: &str) -> Option<Self> {
         if let Some(i) = s.find(':') {
-            let field_s = &s[0..i];
-            let value_s = &s[i..];
+            let field_s = &s[..i];
+            let value_s = &s[i + 1..];
             match field_s {
                 "title" => Some( Self::Title(Some(value_s.to_string())) ),
                 "artist" => Some( Self::Artist(Some(value_s.to_string())) ),
@@ -21,7 +22,24 @@ impl MetadataEntry {
                 "album-artist" => Some( Self::AlbumArtist(Some(value_s.to_string())) ),
                 "genre" => Some( Self::Genre(Some(value_s.to_string())) ),
                 "year" => Some( Self::Year(value_s.parse().ok()) ),
-                "track-number" => Some( Self::TrackNumber(value_s.parse().ok()) ),
+                "disc" => {
+                    if let Some(i) = value_s.find('/') {
+                        let d = &value_s[..i];
+                        let t = &value_s[i + 1..];
+                        Some( Self::Disc(d.parse().ok(), t.parse().ok()) )
+                    } else {
+                        Some( Self::Disc(value_s.parse().ok(), None) )
+                    }
+                },
+                "track-number" => {
+                    if let Some(i) = value_s.find('/') {
+                        let n = &value_s[..i];
+                        let t = &value_s[i + 1..];
+                        Some( Self::TrackNumber(n.parse().ok(), t.parse().ok()) )
+                    } else {
+                        Some( Self::TrackNumber(value_s.parse().ok(), None) )
+                    }
+                },
                 _ => None,
             }
         } else {
@@ -32,10 +50,24 @@ impl MetadataEntry {
                 "album-artist" => Some(Self::AlbumArtist(None)),
                 "genre" => Some(Self::Genre(None)),
                 "year" => Some(Self::Year(None)),
-                "track-number" => Some(Self::TrackNumber(None)),
+                "disc" => Some(Self::Disc(None, None)),
+                "track-number" => Some(Self::TrackNumber(None, None)),
                 _ => None,
             }
         }
+    }
+
+    fn all() -> Vec<Self> {
+        vec![
+            Self::Title(None),
+            Self::Artist(None),
+            Self::Album(None),
+            Self::AlbumArtist(None),
+            Self::Genre(None),
+            Self::Year(None),
+            Self::Disc(None, None),
+            Self::TrackNumber(None, None),
+        ]
     }
 }
 
@@ -45,6 +77,7 @@ pub struct Args {
     // pub pipe: bool,
 
     pub get: Vec<MetadataEntry>,
+    pub set: Vec<MetadataEntry>,
 }
 
 impl Args {
@@ -55,7 +88,11 @@ impl Args {
         let mut inputs = Vec::new();
         let mut recursive = false;
 
+        let mut get_all = false;
         let mut get = Vec::new();
+
+        let mut set_all = false;
+        let mut set = Vec::new();
 
         let mut parser = lexopt::Parser::from_env();
         while let Some(arg) = parser.next()? {
@@ -68,10 +105,26 @@ impl Args {
                 Long("recursive") | Short('r') if !recursive =>
                     recursive = true,
 
-                Long("get") | Short('g') => {
+                Long("get-all") if get.is_empty() => 
+                    get_all = true,
+
+                Long("set-all") if set.is_empty() && !set_all => {
+                    let v = parser.value()?.string()?;
+                    set = v.split('\n').filter_map(MetadataEntry::from).collect();
+                    set_all = true;
+                },
+
+                Long("get") | Short('g') if !get_all => {
                     let v = parser.value()?.string()?;
                     if let Some(e) = MetadataEntry::from(&v) {
                         get.push(e);
+                    }
+                },
+
+                Long("set") | Short('s') => {
+                    let v = parser.value()?.string()?;
+                    if let Some(e) = MetadataEntry::from(&v) {
+                        set.push(e);
                     }
                 },
 
@@ -79,11 +132,12 @@ impl Args {
             }
         }
         if inputs.is_empty() {
-            return Err( lexopt::Error::Custom( "At least one input must be provided!".into() ) );
+            return Err( "At least one input must be provided!".into() );
+        }
+        if get_all {
+            get = MetadataEntry::all();
         }
 
-
-        get.reverse();
-        Ok(Self {inputs, recursive, get})
+        Ok(Self {inputs, recursive, get, set})
     }
 }
