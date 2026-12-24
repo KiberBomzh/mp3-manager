@@ -74,10 +74,12 @@ impl MetadataEntry {
 pub struct Args {
     pub inputs: Vec<String>,
     pub recursive: bool,
-    // pub pipe: bool,
 
     pub get: Vec<MetadataEntry>,
     pub set: Vec<MetadataEntry>,
+
+    pub id3v1: bool,
+    pub remove_id3v1: bool,
 }
 
 impl Args {
@@ -93,6 +95,9 @@ impl Args {
 
         let mut set_all = false;
         let mut set = Vec::new();
+
+        let mut id3v1 = false;
+        let mut remove_id3v1 = false;
 
         let mut parser = lexopt::Parser::from_env();
         while let Some(arg) = parser.next()? {
@@ -128,6 +133,12 @@ impl Args {
                     }
                 },
 
+                Long("id3v1") if !id3v1 => 
+                    id3v1 = true,
+
+                Long("remove-id3v1") if !remove_id3v1 =>
+                    remove_id3v1 = true,
+
                 _ => return Err(arg.unexpected()),
             }
         }
@@ -138,6 +149,6 @@ impl Args {
             get = MetadataEntry::all();
         }
 
-        Ok(Self {inputs, recursive, get, set})
+        Ok(Self {inputs, recursive, get, set, id3v1, remove_id3v1})
     }
 }
