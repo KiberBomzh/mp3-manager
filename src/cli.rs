@@ -77,6 +77,7 @@ pub struct Args {
 
     pub get: Vec<MetadataEntry>,
     pub set: Vec<MetadataEntry>,
+    pub force_set: bool,
 
     pub show_id3v1: bool,
     pub remove_id3v1: bool,
@@ -95,6 +96,7 @@ impl Args {
 
         let mut set_all = false;
         let mut set = Vec::new();
+        let mut force_set = false;
 
         let mut show_id3v1 = false;
         let mut remove_id3v1 = false;
@@ -133,6 +135,9 @@ impl Args {
                     }
                 },
 
+                Long("force-set") | Short('f') if !force_set =>
+                    force_set = true,
+
                 Long("show-id3v1") if !show_id3v1 => 
                     show_id3v1 = true,
 
@@ -149,6 +154,6 @@ impl Args {
             get = MetadataEntry::all();
         }
 
-        Ok(Self {inputs, recursive, get, set, show_id3v1, remove_id3v1})
+        Ok(Self {inputs, recursive, get, set, force_set, show_id3v1, remove_id3v1})
     }
 }

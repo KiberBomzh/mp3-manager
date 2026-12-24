@@ -27,12 +27,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
 
-        let mut tag = match Tag::read_from_path(song) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("Song {:?} error: {e}", song);
-                continue;
-            },
+        let mut tag = if args.force_set {
+            Tag::new()
+        } else {
+            match Tag::read_from_path(song) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("Song {:?} error: {e}", song);
+                    continue;
+                },
+            }
         };
         if !args.get.is_empty() {
             if args.show_id3v1 {
