@@ -100,7 +100,7 @@ fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
                 println!("album artist: {a}");
             },
 
-            ME::Genre(_) => if let Some(g) = tag.genre() {
+            ME::Genre(_) => if let Some(g) = tag.genre_parsed() {
                 println!("genre: {g}");
             },
 
