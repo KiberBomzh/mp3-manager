@@ -12,78 +12,67 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     for song in &inputs {
-        if args.id3v1 {
-            let tag = match id3::v1::Tag::read_from_path(song) {
-                Ok(t) => t,
-                Err(e) => {
-                eprintln!("Song {:?} error: {e}", song);
-                continue;
-                },
-            };
-            if !args.get.is_empty() {
-                if inputs.len() > 1 {
-                    println!("\nSong: {:?}", song);
-                }
-
-                for entry in &args.get {
-                    use cli::MetadataEntry as ME;
-
-                    match entry {
-                        ME::Title(_) => println!("title: {}", tag.title),
-
-                        ME::Artist(_) => println!("artist: {}", tag.artist),
-
-                        ME::Album(_) => println!("album: {}", tag.album),
-
-                        ME::Year(_) => println!("year: {}", tag.year),
-
-                        ME::Genre(_) => if let Some(g) = tag.genre() {
-                            println!("genre: {g}");
-                        },
-
-                        ME::TrackNumber(_, _) => if let Some(n) = tag.track {
-                            println!("track number: {n}");
-                        },
-
-                        _ => {},
-                    }
-                }
-            }
-
-        } else {
-            let mut tag = match Tag::read_from_path(song) {
-                Ok(t) => t,
-                Err(e) => {
-                    eprintln!("Song {:?} error: {e}", song);
-                    continue;
-                },
-            };
-
-            if !args.get.is_empty() {
-                if inputs.len() > 1 {
-                    println!("\nSong: {:?}", song);
-                }
-                print_meta(&tag, &args.get);
-            }
-
-            if !args.set.is_empty() {
-                write_metadata(&mut tag, &args.set);
-                if let Err(e) = tag.write_to_path(song, tag.version()) {
-                    eprintln!("Song {:?} error: {e}", song);
-                }
-            }
+        if inputs.len() > 1 && (args.show_id3v1 || !args.get.is_empty()) {
+            println!("\n\nSong: {:?}", song);
         }
 
+        if args.show_id3v1 {
+            print_id3v1_meta(song);
+        }
         if args.remove_id3v1 {
             match id3::v1::Tag::remove_from_path(song) {
                 Ok(_) => {},
                 Err(e) => eprintln!("Error while removing id3v1 from {:?}: {e}", song),
             }
         }
+
+
+        let mut tag = match Tag::read_from_path(song) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("Song {:?} error: {e}", song);
+                continue;
+            },
+        };
+        if !args.get.is_empty() {
+            if args.show_id3v1 {
+                println!();
+            }
+            println!("{} tags:", tag.version());
+            print_meta(&tag, &args.get);
+        }
+        if !args.set.is_empty() {
+            write_metadata(&mut tag, &args.set);
+            if let Err(e) = tag.write_to_path(song, tag.version()) {
+                eprintln!("Song {:?} error: {e}", song);
+            }
+        }
     }
 
 
     Ok(())
+}
+
+fn print_id3v1_meta(song: &Path) {
+    let tag = match id3::v1::Tag::read_from_path(song) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("Song {:?} error: {e}", song);
+            return;
+        },
+    };
+
+    println!("ID3v1 tags:");
+    println!("title: {}", tag.title);
+    println!("artist: {}", tag.artist);
+    println!("album: {}", tag.album);
+    println!("year: {}", tag.year);
+    if let Some(n) = tag.track {
+        println!("track number: {n}");
+    }
+    if let Some(g) = tag.genre() {
+        println!("genre: {g}");
+    }
 }
 
 fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
