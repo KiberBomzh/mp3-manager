@@ -231,6 +231,7 @@ enum MultipleValues {
     First,
     All,
 }
+const FORBIDDEN_CHARS: [char; 10] = ['<', '>', ':', '/', '\\', '|', '?', '*', '`', '"'];
 
 // template format: base/path:{meta-field} - {maybe-field<text before}/{and-another}:flags
 fn rename(song: &Path, raw_template: &str) {
@@ -306,7 +307,7 @@ fn rename(song: &Path, raw_template: &str) {
                     let additional = &current[k.len()..];
                     if additional.is_empty() {
                         if let Some(v) = value {
-                            s.push_str(&v);
+                            s.push_str(&v.replace(FORBIDDEN_CHARS, "_"));
                         }
                         break;
                     }
@@ -333,7 +334,7 @@ fn rename(song: &Path, raw_template: &str) {
 
                     if let Some(v) = value {
                         s.push_str(&before);
-                        s.push_str(&v);
+                        s.push_str(&v.replace(FORBIDDEN_CHARS, "_"));
                         s.push_str(&after);
                     }
                     break;
@@ -351,6 +352,10 @@ fn rename(song: &Path, raw_template: &str) {
     s.push_str(".mp3");
     let path = base_path.join(&s);
     if path.is_dir() || (path.exists() && !force) {
+        return;
+    }
+
+    if path == song {
         return;
     }
 
