@@ -83,9 +83,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("There's no valid inputs!".into());
     }
 
-    for song in &inputs {
+    for (index, song) in inputs.iter().enumerate() {
         if inputs.len() > 1 && (args.show_id3v1 || !args.get.is_empty()) {
-            println!("\n\nSong: {:?}", song);
+            if index > 0 {
+                if args.show_id3v1 {
+                    print!("\n\n");
+                } else {
+                    println!();
+                }
+            }
+            println!("Song: {:?}", song);
         }
 
         if args.show_id3v1 {
