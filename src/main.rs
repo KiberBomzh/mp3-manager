@@ -291,18 +291,72 @@ fn rename(song: &Path, raw_template: &str) {
     };
 
     let mut s = String::new();
+    parse_template(
+        &mut s,
+        &template.chars().collect::<Vec<char>>(),
+        &mut 0,
+        (&meta, &artists, &genres)
+    );
+
+    s.push_str(".mp3");
+    let path = base_path.join(&s);
+    if path.is_dir() || (path.exists() && !force) {
+        return;
+    }
+
+    if path == song {
+        return;
+    }
+
+    if dry_run {
+        println!("{:?}", path);
+        if path.exists() {
+            println!("Such path is already exists!");
+        }
+        return;
+    }
+
+    use std::fs;
+    #[allow(clippy::collapsible_if)]
+    if path.is_file() || path.is_symlink() {
+        if let Err(e) = fs::remove_file(&path) {
+            eprintln!("Song {:?}, cannot remove exitsing file on target path: {e}!", song);
+            return;
+        }
+    }
+    if let Err(e) = fs::create_dir_all(path.parent().unwrap_or(&path)) {
+        eprintln!("Song {:?}, cannot create dirs for new path: {e}!", song);
+        return;
+    }
+    if let Err(e) = fs::copy(song, &path) {
+        eprintln!("Song {:?}, cannot copy song to new path: {e}!", song);
+        return;
+    }
+    if let Err(e) = fs::remove_file(song) {
+        eprintln!("Song {:?}, cannot remove song on old path after copying: {e}!", song);
+        #[allow(clippy::needless_return)]
+        return;
+    }
+}
+fn parse_template(
+    s: &mut String,
+    template: &[char],
+    index: &mut usize,
+    triple: (&Metadata, &MultipleValues, &MultipleValues),
+) {
     let mut current = String::new();
     let mut in_keyword = false;
     let keywords = MetadataKeyword::all();
-    for c in template.chars() {
-        match c {
-            '}' => {
+    while let Some(c) = template.get(*index) {
+        *index += 1;
+        match *c {
+            '}' if in_keyword => {
                 for keyword in &keywords {
                     let k = keyword.to_string();
                     if !current.starts_with(&k) {
                         continue;
                     }
-                    let value = keyword.value(&meta, &artists, &genres);
+                    let value = keyword.value(triple.0, triple.1, triple.2);
 
                     let additional = &current[k.len()..];
                     if additional.is_empty() {
@@ -343,50 +397,19 @@ fn rename(song: &Path, raw_template: &str) {
                 in_keyword = false;
                 current.clear();
             },
+            '}' => {
+                *index -= 1;
+                break;
+            },
             '{' => in_keyword = true,
-            c if in_keyword => current.push(c),
+            c if in_keyword => {
+                current.push(c);
+                if c == '<' || c == '>' {
+                    parse_template(&mut current, template, index, triple);
+                }
+            },
             c => s.push(c),
         }
-    }
-
-    s.push_str(".mp3");
-    let path = base_path.join(&s);
-    if path.is_dir() || (path.exists() && !force) {
-        return;
-    }
-
-    if path == song {
-        return;
-    }
-
-    if dry_run {
-        println!("{:?}", path);
-        if path.exists() {
-            println!("Such path is already exists!");
-        }
-        return;
-    }
-
-    use std::fs;
-    #[allow(clippy::collapsible_if)]
-    if path.is_file() || path.is_symlink() {
-        if let Err(e) = fs::remove_file(&path) {
-            eprintln!("Song {:?}, cannot remove exitsing file on target path: {e}!", song);
-            return;
-        }
-    }
-    if let Err(e) = fs::create_dir_all(path.parent().unwrap_or(&path)) {
-        eprintln!("Song {:?}, cannot create dirs for new path: {e}!", song);
-        return;
-    }
-    if let Err(e) = fs::copy(song, &path) {
-        eprintln!("Song {:?}, cannot copy song to new path: {e}!", song);
-        return;
-    }
-    if let Err(e) = fs::remove_file(song) {
-        eprintln!("Song {:?}, cannot remove song on old path after copying: {e}!", song);
-        #[allow(clippy::needless_return)]
-        return;
     }
 }
 
