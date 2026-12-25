@@ -6,10 +6,10 @@ use id3::{Tag, TagLike, v1};
 
 struct Metadata {
     title: Option<String>,
-    artist: Option<String>,
+    artist: Vec<String>,
     album: Option<String>,
     album_artist: Option<String>,
-    genre: Option<String>,
+    genre: Vec<String>,
     year: Option<String>,
     disc: Option<u32>,
     total_discs: Option<u32>,
@@ -19,10 +19,10 @@ struct Metadata {
 impl Metadata {
     fn from_path(p: &Path) -> Self {
         let mut title = None;
-        let mut artist = None;
+        let mut artist = Vec::new();
         let mut album = None;
         let mut album_artist = None;
-        let mut genre = None;
+        let mut genre = Vec::new();
         let mut year = None;
         let mut disc = None;
         let mut total_discs = None;
@@ -30,19 +30,25 @@ impl Metadata {
         let mut total_tracks = None;
 
         if let Ok(v1) = v1::Tag::read_from_path(p) {
-            genre = v1.genre().map(String::from);
+            if let Some(g) = v1.genre() {
+                genre.push(g.to_string());
+            }
+            artist.push(v1.artist);
+
             title = Some(v1.title);
-            artist = Some(v1.artist);
             album = Some(v1.album);
             year = Some(v1.year);
             track = v1.track.map(|t| t.into());
         }
         if let Ok(v2) = Tag::read_from_path(p) {
+            if let Some(artists) = v2.artists() {
+                artist = artists.into_iter().map(String::from).collect();
+            }
+            genre = v2.genres_parsed().into_iter().map(String::from).collect();
+
             title = v2.title().map(String::from);
-            artist = v2.artist().map(String::from);
             album = v2.album().map(String::from);
             album_artist = v2.album_artist().map(String::from);
-            genre = v2.genre_parsed().map(String::from);
             year = v2.year().map(|y| y.to_string());
             disc = v2.disc();
             total_discs = v2.total_discs();
@@ -58,10 +64,10 @@ impl Metadata {
 
     fn is_none(&self) -> bool {
         self.title.is_none()
-            && self.artist.is_none()
+            && self.artist.is_empty()
             && self.album.is_none()
             && self.album_artist.is_none()
-            && self.genre.is_none()
+            && self.genre.is_empty()
             && self.year.is_none()
             && self.disc.is_none()
             && self.total_discs.is_none()
@@ -169,13 +175,32 @@ impl MetadataKeyword {
         ]
     }
 
-    fn value(&self, meta: &Metadata) -> Option<String> {
+    fn value(&self, meta: &Metadata, artists: &MultipleValues, genres: &MultipleValues) -> Option<String> {
         match self {
+            Self::Artist => match artists {
+                MultipleValues::First => meta.artist.first().cloned(),
+                MultipleValues::All => {
+                    if meta.artist.is_empty() {
+                        None
+                    } else {
+                        Some(meta.artist.join("; "))
+                    }
+                },
+            },
+            Self::Genre => match genres {
+                MultipleValues::First => meta.genre.first().cloned(),
+                MultipleValues::All => {
+                    if meta.genre.is_empty() {
+                        None
+                    } else {
+                        Some(meta.genre.join(" "))
+                    }
+                },
+            },
+
             Self::Title => meta.title.clone(),
-            Self::Artist => meta.artist.clone(),
             Self::Album => meta.album.clone(),
             Self::AlbumArtist => meta.album_artist.clone(),
-            Self::Genre => meta.genre.clone(),
             Self::Year => meta.year.clone(),
             Self::Disc => meta.disc.map(|v| v.to_string()),
             Self::TotalDiscs => meta.total_discs.map(|v| v.to_string()),
@@ -200,6 +225,11 @@ impl std::fmt::Display for MetadataKeyword {
         };
         write!(f, "{s}")
     }
+}
+
+enum MultipleValues {
+    First,
+    All,
 }
 
 // template format: base/path:{meta-field} - {maybe-field<text before}/{and-another}:flags
@@ -236,15 +266,28 @@ fn rename(song: &Path, raw_template: &str) {
     let (template, flags) = if let Some(last_index) = raw_template.rfind(':') && last_index > first_index {
         (
             String::from(&raw_template[first_index + 1..last_index]),
-            String::from(&raw_template[last_index + 1..])
+            raw_template[last_index + 1..].split(',').collect()
         )
     } else {
         (
             String::from(&raw_template[first_index + 1..]),
-            String::new()
+            Vec::new()
         )
     };
-    let force = flags.contains('f');
+
+    // flags
+    let force = flags.contains(&"f");
+    let dry_run = flags.contains(&"d");
+    let artists = if flags.contains(&"a=first") {
+        MultipleValues::First
+    } else {
+        MultipleValues::All
+    };
+    let genres = if flags.contains(&"g=all") {
+        MultipleValues::All
+    } else {
+        MultipleValues::First
+    };
 
     let mut s = String::new();
     let mut current = String::new();
@@ -258,7 +301,7 @@ fn rename(song: &Path, raw_template: &str) {
                     if !current.starts_with(&k) {
                         continue;
                     }
-                    let value = keyword.value(&meta);
+                    let value = keyword.value(&meta, &artists, &genres);
 
                     let additional = &current[k.len()..];
                     if additional.is_empty() {
@@ -308,6 +351,14 @@ fn rename(song: &Path, raw_template: &str) {
     s.push_str(".mp3");
     let path = base_path.join(&s);
     if path.is_dir() || (path.exists() && !force) {
+        return;
+    }
+
+    if dry_run {
+        println!("{:?}", path);
+        if path.exists() {
+            println!("Such path is already exists!");
+        }
         return;
     }
 
@@ -365,8 +416,16 @@ fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
                 println!("title: {t}");
             },
 
-            ME::Artist(_) => if let Some(a) = tag.artist() {
-                println!("artist: {a}");
+            ME::Artist(_) => if let Some(artists) = tag.artists() && !artists.is_empty() {
+                print!("artist: ");
+                for (i, a) in artists.iter().enumerate() {
+                    print!("{a}");
+                    if i != artists.len() - 1 {
+                        print!("; ");
+                    } else {
+                        println!();
+                    }
+                }
             },
 
             ME::Album(_) => if let Some(a) = tag.album() {
@@ -377,8 +436,16 @@ fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
                 println!("album artist: {a}");
             },
 
-            ME::Genre(_) => if let Some(g) = tag.genre_parsed() {
-                println!("genre: {g}");
+            ME::Genre(_) => if let genres = tag.genres_parsed() && !genres.is_empty() {
+                print!("genre: ");
+                for (i, g) in genres.iter().enumerate() {
+                    print!("{g}");
+                    if i != genres.len() - 1 {
+                        print!(" ");
+                    } else {
+                        println!();
+                    }
+                }
             },
 
             ME::Year(_) => if let Some(y) = tag.year() {
@@ -405,6 +472,9 @@ fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
 }
 
 fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
+    let mut artists = Vec::new();
+    let mut genres = Vec::new();
+
     for entry in set_entries {
         use cli::MetadataEntry as ME;
 
@@ -412,7 +482,7 @@ fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
             ME::Title(Some(v)) => tag.set_title(v),
             ME::Title(None) => tag.remove_title(),
 
-            ME::Artist(Some(v)) => tag.set_artist(v),
+            ME::Artist(Some(v)) => artists.push(v),
             ME::Artist(None) => tag.remove_artist(),
 
             ME::Album(Some(v)) => tag.set_album(v),
@@ -421,7 +491,7 @@ fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
             ME::AlbumArtist(Some(v)) => tag.set_album_artist(v),
             ME::AlbumArtist(None) => tag.remove_album_artist(),
 
-            ME::Genre(Some(v)) => tag.set_genre(v),
+            ME::Genre(Some(v)) => genres.push(v),
             ME::Genre(None) => tag.remove_genre(),
 
             ME::Year(Some(v)) => tag.set_year(*v),
@@ -449,6 +519,13 @@ fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
 
             _ => {},
         }
+    }
+
+    if !artists.is_empty() {
+        tag.set_text_values("TPE1", artists);
+    }
+    if !genres.is_empty() {
+        tag.set_text_values("TCON", genres);
     }
 }
 
