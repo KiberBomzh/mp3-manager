@@ -75,6 +75,7 @@ pub struct Args {
     pub inputs: Vec<String>,
     pub recursive: bool,
     pub count: bool,
+    pub rename: String,
 
     pub get: Vec<MetadataEntry>,
     pub set: Vec<MetadataEntry>,
@@ -93,6 +94,7 @@ impl Args {
         let mut inputs = Vec::new();
         let mut recursive = false;
         let mut count = false;
+        let mut rename = String::new();
 
         let mut get_all = false;
         let mut get = Vec::new();
@@ -118,6 +120,10 @@ impl Args {
 
                 Long("count") if !count =>
                     count = true,
+
+                Long("rename") | Short('R') if rename.is_empty() => {
+                    rename = parser.value()?.string()?;
+                },
 
                 Long("get-all") if get.is_empty() => 
                     get_all = true,
@@ -168,7 +174,7 @@ impl Args {
         }
 
         Ok(Self {
-            inputs, recursive, count,
+            inputs, recursive, count, rename,
             get, set, force_set,
             show_id3v1, remove_id3v1, remove_id3v2,
         })

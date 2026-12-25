@@ -1,8 +1,74 @@
 mod cli;
 
 use std::path::{PathBuf, Path};
-use id3::{Tag, TagLike};
+use id3::{Tag, TagLike, v1};
 
+
+struct Metadata {
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    album_artist: Option<String>,
+    genre: Option<String>,
+    year: Option<String>,
+    disc: Option<u32>,
+    total_discs: Option<u32>,
+    track: Option<u32>,
+    total_tracks: Option<u32>,
+}
+impl Metadata {
+    fn from_path(p: &Path) -> Self {
+        let mut title = None;
+        let mut artist = None;
+        let mut album = None;
+        let mut album_artist = None;
+        let mut genre = None;
+        let mut year = None;
+        let mut disc = None;
+        let mut total_discs = None;
+        let mut track = None;
+        let mut total_tracks = None;
+
+        if let Ok(v1) = v1::Tag::read_from_path(p) {
+            genre = v1.genre().map(String::from);
+            title = Some(v1.title);
+            artist = Some(v1.artist);
+            album = Some(v1.album);
+            year = Some(v1.year);
+            track = v1.track.map(|t| t.into());
+        }
+        if let Ok(v2) = Tag::read_from_path(p) {
+            title = v2.title().map(String::from);
+            artist = v2.artist().map(String::from);
+            album = v2.album().map(String::from);
+            album_artist = v2.album_artist().map(String::from);
+            genre = v2.genre_parsed().map(String::from);
+            year = v2.year().map(|y| y.to_string());
+            disc = v2.disc();
+            total_discs = v2.total_discs();
+            track = v2.track();
+            total_tracks = v2.total_tracks();
+        }
+
+        Self {
+            title, artist, album, album_artist, genre,
+            year, disc, total_discs, track, total_tracks,
+        }
+    }
+
+    fn is_none(&self) -> bool {
+        self.title.is_none()
+            && self.artist.is_none()
+            && self.album.is_none()
+            && self.album_artist.is_none()
+            && self.genre.is_none()
+            && self.year.is_none()
+            && self.disc.is_none()
+            && self.total_discs.is_none()
+            && self.track.is_none()
+            && self.total_tracks.is_none()
+    }
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = cli::Args::parse()?;
@@ -31,6 +97,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if args.remove_id3v2
             && let Err(e) = Tag::remove_from_path(song) {
                 eprintln!("Song {:?} error: {e}", song);
+            } else if !args.rename.is_empty() {
+                rename(song, &args.rename);
             }
             continue;
         }
@@ -59,6 +127,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Song {:?} error: {e}", song);
             }
         }
+
+        if !args.rename.is_empty() {
+            rename(song, &args.rename);
+        }
     }
 
     if args.count {
@@ -69,8 +141,201 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+enum MetadataKeyword {
+    Title,
+    Artist,
+    Album,
+    AlbumArtist,
+    Genre,
+    Year,
+    Disc,
+    TotalDiscs,
+    Track,
+    TotalTracks,
+}
+impl MetadataKeyword {
+    fn all() -> Vec<MetadataKeyword> {
+        vec![
+            Self::Title,
+            Self::Artist,
+            Self::Album,
+            Self::AlbumArtist,
+            Self::Genre,
+            Self::Year,
+            Self::Disc,
+            Self::TotalDiscs,
+            Self::Track,
+            Self::TotalTracks,
+        ]
+    }
+
+    fn value(&self, meta: &Metadata) -> Option<String> {
+        match self {
+            Self::Title => meta.title.clone(),
+            Self::Artist => meta.artist.clone(),
+            Self::Album => meta.album.clone(),
+            Self::AlbumArtist => meta.album_artist.clone(),
+            Self::Genre => meta.genre.clone(),
+            Self::Year => meta.year.clone(),
+            Self::Disc => meta.disc.map(|v| v.to_string()),
+            Self::TotalDiscs => meta.total_discs.map(|v| v.to_string()),
+            Self::Track => meta.track.map(|v| v.to_string()),
+            Self::TotalTracks => meta.total_tracks.map(|v| v.to_string()),
+        }
+    }
+}
+impl std::fmt::Display for MetadataKeyword {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let s = match self {
+            Self::Title => "title",
+            Self::Artist => "artist",
+            Self::Album => "album",
+            Self::AlbumArtist => "album-artist",
+            Self::Genre => "genre",
+            Self::Year => "year",
+            Self::Disc => "disc",
+            Self::TotalDiscs => "total-discs",
+            Self::Track => "track",
+            Self::TotalTracks => "total-tracks",
+        };
+        write!(f, "{s}")
+    }
+}
+
+// template format: base/path:{meta-field} - {maybe-field<text before}/{and-another}:flags
+fn rename(song: &Path, raw_template: &str) {
+    let meta = Metadata::from_path(song);
+    if meta.is_none() {
+        eprintln!("Song {:?}, cannot read metadata!", song);
+        return;
+    }
+
+    let first_index = match raw_template.find(':') {
+        Some(i) => i,
+        None => {
+            eprintln!("Song {:?}, malformed template!", song);
+            return;
+        }
+    };
+
+    let base_s = if raw_template.starts_with('~')
+    && let Some(home) = std::env::home_dir() {
+        home.to_string_lossy().to_string() + &raw_template[1..first_index]
+    } else {
+        String::from(&raw_template[..first_index])
+    };
+
+    let base_path = match PathBuf::from(&base_s).canonicalize() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("Song {:?}, invalid base path {:?}: {e}!", song, base_s);
+            return;
+        }
+    };
+
+    let (template, flags) = if let Some(last_index) = raw_template.rfind(':') && last_index > first_index {
+        (
+            String::from(&raw_template[first_index + 1..last_index]),
+            String::from(&raw_template[last_index + 1..])
+        )
+    } else {
+        (
+            String::from(&raw_template[first_index + 1..]),
+            String::new()
+        )
+    };
+    let force = flags.contains('f');
+
+    let mut s = String::new();
+    let mut current = String::new();
+    let mut in_keyword = false;
+    let keywords = MetadataKeyword::all();
+    for c in template.chars() {
+        match c {
+            '}' => {
+                for keyword in &keywords {
+                    let k = keyword.to_string();
+                    if !current.starts_with(&k) {
+                        continue;
+                    }
+                    let value = keyword.value(&meta);
+
+                    let additional = &current[k.len()..];
+                    if additional.is_empty() {
+                        if let Some(v) = value {
+                            s.push_str(&v);
+                        }
+                        break;
+                    }
+
+                    let mut before = String::new();
+                    if let Some(i) = additional.find('<') {
+                        let all = &additional[i + 1..];
+                        if let Some(e) = all.find('>') {
+                            before.push_str(&all[..e]);
+                        } else {
+                            before.push_str(all);
+                        }
+                    }
+
+                    let mut after = String::new();
+                    if let Some(i) = additional.find('>') {
+                        let all = &additional[i + 1..];
+                        if let Some(e) = all.find('<') {
+                            after.push_str(&all[..e]);
+                        } else {
+                            after.push_str(all);
+                        }
+                    }
+
+                    if let Some(v) = value {
+                        s.push_str(&before);
+                        s.push_str(&v);
+                        s.push_str(&after);
+                    }
+                    break;
+                }
+
+                in_keyword = false;
+                current.clear();
+            },
+            '{' => in_keyword = true,
+            c if in_keyword => current.push(c),
+            c => s.push(c),
+        }
+    }
+
+    s.push_str(".mp3");
+    let path = base_path.join(&s);
+    if path.is_dir() || (path.exists() && !force) {
+        return;
+    }
+
+    use std::fs;
+    #[allow(clippy::collapsible_if)]
+    if path.is_file() || path.is_symlink() {
+        if let Err(e) = fs::remove_file(&path) {
+            eprintln!("Song {:?}, cannot remove exitsing file on target path: {e}!", song);
+            return;
+        }
+    }
+    if let Err(e) = fs::create_dir_all(path.parent().unwrap_or(&path)) {
+        eprintln!("Song {:?}, cannot create dirs for new path: {e}!", song);
+        return;
+    }
+    if let Err(e) = fs::copy(song, &path) {
+        eprintln!("Song {:?}, cannot copy song to new path: {e}!", song);
+        return;
+    }
+    if let Err(e) = fs::remove_file(song) {
+        eprintln!("Song {:?}, cannot remove song on old path after copying: {e}!", song);
+        #[allow(clippy::needless_return)]
+        return;
+    }
+}
+
 fn print_id3v1_meta(song: &Path) {
-    let tag = match id3::v1::Tag::read_from_path(song) {
+    let tag = match v1::Tag::read_from_path(song) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("Song {:?} error: {e}", song);
