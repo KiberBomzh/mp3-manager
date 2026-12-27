@@ -143,7 +143,12 @@ impl Metadata {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{e}");
+    }
+}
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = cli::Args::parse()?;
     let inputs = collect_inputs(&args.inputs, args.recursive)?;
     if inputs.is_empty() {

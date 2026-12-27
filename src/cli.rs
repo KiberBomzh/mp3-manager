@@ -15,7 +15,7 @@ pub struct Args {
 }
 
 impl Args {
-    pub fn parse() -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn parse() -> Result<Self, String> {
         let mut args = std::env::args();
         let _ = args.next();
 
@@ -26,7 +26,7 @@ impl Args {
                 "remove" => Command::Remove,
                 "rename" => Command::Rename,
                 "count" => Command::Count,
-                u => return Err( format!("Unknown command {:?}!", u).into() ),
+                u => return Err( format!("Unknown command {:?}!", u) ),
             }
         } else {
             return Err( "Command must be!".into() );
@@ -87,7 +87,7 @@ impl Args {
                                             continue;
                                         }
                                     } else {
-                                        return Err( format!("Missing value for {:?} option!", e).into() );
+                                        return Err( format!("Missing value for {:?} option!", e) );
                                     }
                                 }
                             },
@@ -144,7 +144,7 @@ impl Args {
                     match long {
                         "recursive" if !recursive => recursive = true,
 
-                        _ => return Err( format!("Unknown long argument: {:?}!", long).into() ),
+                        _ => return Err( format!("Unknown long argument: {:?}!", long) ),
                     }
                 } else {
                     let mut value: Option<String> = None;
@@ -194,7 +194,7 @@ impl Args {
                                             continue;
                                         }
                                     } else {
-                                        return Err( format!("Missing value for short {:?} option!", short).into() );
+                                        return Err( format!("Missing value for short {:?} option!", short) );
                                     }
                                 },
 
@@ -233,7 +233,7 @@ impl Args {
                         match short {
                             'r' if !recursive => recursive = true,
 
-                            _ => return Err( format!("Unknown short argument: {:?}!", short).into() ),
+                            _ => return Err( format!("Unknown short argument: {:?}!", short) ),
                         }
                     }
                 }
