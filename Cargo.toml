@@ -5,4 +5,3 @@ edition = "2024"
 
 [dependencies]
 id3 = "1.17.6"
-lexopt = "0.3.2"

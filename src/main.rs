@@ -46,14 +46,30 @@ impl Metadata {
             }
             genre = v2.genres_parsed().into_iter().map(String::from).collect();
 
-            title = v2.title().map(String::from);
-            album = v2.album().map(String::from);
-            album_artist = v2.album_artist().map(String::from);
-            year = v2.year().map(|y| y.to_string());
-            disc = v2.disc();
-            total_discs = v2.total_discs();
-            track = v2.track();
-            total_tracks = v2.total_tracks();
+            if let Some(t) = v2.title().map(String::from) {
+                title = Some(t);
+            }
+            if let Some(a) = v2.album().map(String::from) {
+                album = Some(a);
+            }
+            if let Some(a) = v2.album_artist().map(String::from) {
+                album_artist = Some(a);
+            }
+            if let Some(y) = v2.year().map(|y| y.to_string()) {
+                year = Some(y);
+            }
+            if let Some(d) = v2.disc() {
+                disc = Some(d);
+            }
+            if let Some(t) = v2.total_discs() {
+                total_discs = Some(t);
+            }
+            if let Some(t) = v2.track() {
+                track = Some(t);
+            }
+            if let Some(t) = v2.total_tracks() {
+                total_tracks = Some(t);
+            }
         }
 
         Self {
@@ -74,6 +90,57 @@ impl Metadata {
             && self.track.is_none()
             && self.total_tracks.is_none()
     }
+
+    fn print(&self) {
+        if let Some(t) = &self.title {
+            println!("title: {t}");
+        }
+        if !self.artist.is_empty() {
+            print!("artist: ");
+            for (i, a) in self.artist.iter().enumerate() {
+                print!("{a}");
+                if i != self.artist.len() - 1 {
+                    print!("; ");
+                } else {
+                    println!();
+                }
+            }
+        }
+        if let Some(a) = &self.album {
+            println!("album: {a}");
+        }
+        if let Some(a) = &self.album_artist {
+            println!("album artist: {a}");
+        }
+        if !self.genre.is_empty() {
+            print!("genre: ");
+            for (i, g) in self.genre.iter().enumerate() {
+                print!("{g}");
+                if i != self.genre.len() - 1 {
+                    print!(" ");
+                } else {
+                    println!();
+                }
+            }
+        }
+        if let Some(y) = &self.year {
+            println!("year: {y}");
+        }
+        if let Some(d) = self.disc {
+            if let Some(t) = self.total_discs {
+                println!("disc: {d}/{t}");
+            } else {
+                println!("disc: {d}");
+            }
+        }
+        if let Some(n) = self.track {
+            if let Some(t) = self.total_tracks {
+                println!("track: {n}/{t}");
+            } else {
+                println!("track: {n}");
+            }
+        }
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -83,71 +150,157 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("There's no valid inputs!".into());
     }
 
-    for (index, song) in inputs.iter().enumerate() {
-        if inputs.len() > 1 && (args.show_id3v1 || !args.get.is_empty()) {
-            if index > 0 {
-                if args.show_id3v1 {
-                    print!("\n\n");
-                } else {
-                    println!();
+    match args.command {
+        cli::Command::Print => {
+            for (index, song) in inputs.iter().enumerate() {
+                if inputs.len() > 1 {
+                    if index > 0 {
+                        if args.v1 && args.v2 {
+                            print!("\n\n");
+                        } else {
+                            println!();
+                        }
+                    }
+                    println!("Song: {:?}", song);
+                }
+
+                if args.v1 {
+                    print_id3v1_meta(song);
+                    if args.v2 {
+                        println!();
+                    }
+                }
+                if args.v2 {
+                    print_id3v2_meta(song);
+                }
+
+                if !args.v1 && !args.v2 {
+                    let meta = Metadata::from_path(song);
+                    meta.print();
                 }
             }
-            println!("Song: {:?}", song);
-        }
+        },
 
-        if args.show_id3v1 {
-            print_id3v1_meta(song);
-        }
-        if args.remove_id3v1 {
-            match id3::v1::Tag::remove_from_path(song) {
-                Ok(_) => {},
-                Err(e) => eprintln!("Error while removing id3v1 from {:?}: {e}", song),
+        cli::Command::Set => {
+            for song in inputs {
+                if !args.entries.is_empty() {
+                    let mut tag = if args.force {
+                        Tag::new()
+                    } else {
+                        match Tag::read_from_path(&song) {
+                            Ok(t) => t,
+                            Err(e) => {
+                                eprintln!("Cannot read ID3v2 from song {:?}: {e}", song);
+                                continue;
+                            },
+                        }
+                    };
+
+                    let mut artists = Vec::new();
+                    let mut genres = Vec::new();
+                    for entry in &args.entries {
+                        use cli::MetadataEntry as ME;
+                        match entry {
+                            ME::Title(Some(v)) => tag.set_title(v),
+                            ME::Artist(Some(v)) => artists.push(v),
+                            ME::Album(Some(v)) => tag.set_album(v),
+                            ME::AlbumArtist(Some(v)) => tag.set_album_artist(v),
+                            ME::Genre(Some(v)) => genres.push(v),
+                            ME::Year(Some(v)) => tag.set_year(*v),
+                            ME::Disc(Some(d), total) => {
+                                tag.set_disc(*d);
+                                if let Some(t) = total {
+                                    tag.set_total_discs(*t);
+                                } else {
+                                    tag.remove_total_discs();
+                                }
+                            },
+                            ME::Track(Some(n), total) => {
+                                tag.set_track(*n);
+                                if let Some(t) = total {
+                                    tag.set_total_tracks(*t);
+                                } else {
+                                    tag.remove_total_tracks();
+                                }
+                            },
+
+                            _ => {},
+                        }
+                    }
+                    if !artists.is_empty() {
+                        tag.set_text_values("TPE1", artists);
+                    }
+                    if !genres.is_empty() {
+                        tag.set_text_values("TCON", genres);
+                    }
+
+                    if let Err(e) = tag.write_to_path(&song, tag.version()) {
+                        eprintln!("Cannot write ID3v2 to song {:?}: {e}", song);
+                        continue;
+                    }
+                }
             }
-        }
+        },
 
+        cli::Command::Remove => {
+            for song in inputs {
+                if !args.entries.is_empty() {
+                    let mut tag = match Tag::read_from_path(&song) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            eprintln!("Cannot read ID3v2 from song {:?}: {e}", song);
+                            continue;
+                        },
+                    };
+                    for entry in &args.entries {
+                        use cli::MetadataEntry as ME;
+                        match entry {
+                            ME::Title(None) => tag.remove_title(),
+                            ME::Artist(None) => tag.remove_artist(),
+                            ME::Album(None) => tag.remove_album(),
+                            ME::AlbumArtist(None) => tag.remove_album_artist(),
+                            ME::Genre(None) => tag.remove_genre(),
+                            ME::Year(None) => tag.remove_year(),
+                            ME::Disc(None, None) => tag.remove_disc(),
+                            ME::Track(None, None) => tag.remove_track(),
 
-        if args.get.is_empty() && args.set.is_empty() {
-            if args.remove_id3v2
-            && let Err(e) = Tag::remove_from_path(song) {
-                eprintln!("Song {:?} error: {e}", song);
-            } else if !args.rename.is_empty() {
-                rename(song, &args.rename);
+                            _ => {},
+                        }
+                    }
+                    if let Err(e) = tag.write_to_path(&song, tag.version()) {
+                        eprintln!("Cannot write ID3v2 to song {:?}: {e}", song);
+                        continue;
+                    }
+                }
+
+                if args.v1 {
+                    match v1::Tag::remove_from_path(&song) {
+                        Ok(_) => {},
+                        Err(e) => eprintln!("Error while removing id3v1 from {:?}: {e}", song),
+                    }
+                }
+                if args.v2 {
+                    match Tag::remove_from_path(&song) {
+                        Ok(_) => {},
+                        Err(e) => eprintln!("Error while removing id3v2 from {:?}: {e}", song),
+                    }
+                }
             }
-            continue;
-        }
+        },
 
-        let mut tag = if args.force_set {
-            Tag::new()
-        } else {
-            match Tag::read_from_path(song) {
-                Ok(t) => t,
+        cli::Command::Rename => {
+            let path = match PathBuf::from(args.base_path).canonicalize() {
+                Ok(p) => p,
                 Err(e) => {
-                    eprintln!("Song {:?} error: {e}", song);
-                    continue;
+                    return Err( format!("Invalid base-path: {e}").into() );
                 },
+            };
+            for song in inputs {
+                rename(&song, &path, &args.template, args.force);
             }
-        };
-        if !args.get.is_empty() {
-            if args.show_id3v1 {
-                println!();
-            }
-            println!("{} tags:", tag.version());
-            print_meta(&tag, &args.get);
-        }
-        if !args.set.is_empty() {
-            write_metadata(&mut tag, &args.set);
-            if let Err(e) = tag.write_to_path(song, tag.version()) {
-                eprintln!("Song {:?} error: {e}", song);
-            }
-        }
+        },
 
-        if !args.rename.is_empty() {
-            rename(song, &args.rename);
-        }
-    }
-
-    if args.count {
-        println!("\nSongs total: {}", inputs.len());
+        cli::Command::Count => println!("Total songs: {}", inputs.len()),
     }
 
 
@@ -155,6 +308,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 enum MetadataKeyword {
+    Artists,
+    Genres,
     Title,
     Artist,
     Album,
@@ -169,6 +324,8 @@ enum MetadataKeyword {
 impl MetadataKeyword {
     fn all() -> Vec<MetadataKeyword> {
         vec![
+            Self::Artists,
+            Self::Genres,
             Self::Title,
             Self::Artist,
             Self::Album,
@@ -182,28 +339,25 @@ impl MetadataKeyword {
         ]
     }
 
-    fn value(&self, meta: &Metadata, artists: &MultipleValues, genres: &MultipleValues) -> Option<String> {
+    fn value(&self, meta: &Metadata, separator: Option<&str>) -> Option<String> {
         match self {
-            Self::Artist => match artists {
-                MultipleValues::First => meta.artist.first().cloned(),
-                MultipleValues::All => {
-                    if meta.artist.is_empty() {
-                        None
-                    } else {
-                        Some(meta.artist.join("; "))
-                    }
-                },
+            Self::Artists => {
+                if meta.artist.is_empty() {
+                    None
+                } else {
+                    Some(meta.artist.join(separator.unwrap_or("; ")))
+                }
             },
-            Self::Genre => match genres {
-                MultipleValues::First => meta.genre.first().cloned(),
-                MultipleValues::All => {
-                    if meta.genre.is_empty() {
-                        None
-                    } else {
-                        Some(meta.genre.join(" "))
-                    }
-                },
+            Self::Artist => meta.artist.first().cloned(),
+
+            Self::Genres => {
+                if meta.genre.is_empty() {
+                    None
+                } else {
+                    Some(meta.genre.join(separator.unwrap_or(" ")))
+                }
             },
+            Self::Genre => meta.genre.first().cloned(),
 
             Self::Title => meta.title.clone(),
             Self::Album => meta.album.clone(),
@@ -221,9 +375,11 @@ impl std::fmt::Display for MetadataKeyword {
         let s = match self {
             Self::Title => "title",
             Self::Artist => "artist",
+            Self::Artists => "artists",
             Self::Album => "album",
             Self::AlbumArtist => "album-artist",
             Self::Genre => "genre",
+            Self::Genres => "genres",
             Self::Year => "year",
             Self::Disc => "disc",
             Self::TotalDiscs => "total-discs",
@@ -234,75 +390,22 @@ impl std::fmt::Display for MetadataKeyword {
     }
 }
 
-enum MultipleValues {
-    First,
-    All,
-}
 const FORBIDDEN_CHARS: [char; 10] = ['<', '>', ':', '/', '\\', '|', '?', '*', '`', '"'];
 
-// template format: base/path:{meta-field} - {maybe-field<text before}/{and-another}:flags
-fn rename(song: &Path, raw_template: &str) {
+// template format: {artists & <(>)}{album</>/{track>. {total-tracks>.}} - }{title}
+fn rename(song: &Path, base_path: &Path, template: &str, force: bool) {
     let meta = Metadata::from_path(song);
     if meta.is_none() {
         eprintln!("Song {:?}, cannot read metadata!", song);
         return;
     }
 
-    let first_index = match raw_template.find(':') {
-        Some(i) => i,
-        None => {
-            eprintln!("Song {:?}, malformed template!", song);
-            return;
-        }
-    };
-
-    let base_s = if raw_template.starts_with('~')
-    && let Some(home) = std::env::home_dir() {
-        home.to_string_lossy().to_string() + &raw_template[1..first_index]
-    } else {
-        String::from(&raw_template[..first_index])
-    };
-
-    let base_path = match PathBuf::from(&base_s).canonicalize() {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("Song {:?}, invalid base path {:?}: {e}!", song, base_s);
-            return;
-        }
-    };
-
-    let (template, flags) = if let Some(last_index) = raw_template.rfind(':') && last_index > first_index {
-        (
-            String::from(&raw_template[first_index + 1..last_index]),
-            raw_template[last_index + 1..].split(',').collect()
-        )
-    } else {
-        (
-            String::from(&raw_template[first_index + 1..]),
-            Vec::new()
-        )
-    };
-
-    // flags
-    let force = flags.contains(&"f");
-    let dry_run = flags.contains(&"d");
-    let artists = if flags.contains(&"a=first") {
-        MultipleValues::First
-    } else {
-        MultipleValues::All
-    };
-    let genres = if flags.contains(&"g=all") {
-        MultipleValues::All
-    } else {
-        MultipleValues::First
-    };
-
     let mut s = String::new();
     parse_template(
         &mut s,
         &template.chars().collect::<Vec<char>>(),
         &mut 0,
-        (&meta, &artists, &genres)
+        &meta,
     );
 
     s.push_str(".mp3");
@@ -315,7 +418,7 @@ fn rename(song: &Path, raw_template: &str) {
         return;
     }
 
-    if dry_run {
+    if !force {
         println!("{:?}", path);
         if path.exists() {
             println!("Such path is already exists!");
@@ -349,7 +452,7 @@ fn parse_template(
     s: &mut String,
     template: &[char],
     index: &mut usize,
-    triple: (&Metadata, &MultipleValues, &MultipleValues),
+    meta: &Metadata,
 ) {
     let mut current = String::new();
     let mut in_keyword = false;
@@ -363,15 +466,34 @@ fn parse_template(
                     if !current.starts_with(&k) {
                         continue;
                     }
-                    let value = keyword.value(triple.0, triple.1, triple.2);
 
                     let additional = &current[k.len()..];
                     if additional.is_empty() {
-                        if let Some(v) = value {
+                        if let Some(v) = keyword.value(meta, None) {
                             s.push_str(&v.replace(FORBIDDEN_CHARS, "_"));
                         }
                         break;
                     }
+
+                    let separator = {
+                        let start = additional.find('<');
+                        let end = additional.find('>');
+                        if let Some(s) = start && let Some(e) = end {
+                            if e > s {
+                                Some(&additional[..s])
+                            } else {
+                                Some(&additional[..e])
+                            }
+                        } else if let Some(s) = start {
+                            Some(&additional[..s])
+                        } else if let Some(e) = end {
+                            Some(&additional[..e])
+                        } else {
+                            Some(additional)
+                        }
+                    }.filter(|s| !s.is_empty());
+                    let value = keyword.value(meta, separator);
+
 
                     let mut before = String::new();
                     if let Some(i) = additional.find('<') {
@@ -412,7 +534,7 @@ fn parse_template(
             c if in_keyword => {
                 current.push(c);
                 if c == '<' || c == '>' {
-                    parse_template(&mut current, template, index, triple);
+                    parse_template(&mut current, template, index, meta);
                 }
             },
             c => s.push(c),
@@ -424,7 +546,7 @@ fn print_id3v1_meta(song: &Path) {
     let tag = match v1::Tag::read_from_path(song) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("Song {:?} error: {e}", song);
+            eprintln!("Song {:?} error: cannot read id3v1 metadata: {e}", song);
             return;
         },
     };
@@ -442,125 +564,63 @@ fn print_id3v1_meta(song: &Path) {
     }
 }
 
-fn print_meta<T: TagLike>(tag: &T, get_entries: &[cli::MetadataEntry]) {
-    for entry in get_entries {
-        use cli::MetadataEntry as ME;
+fn print_id3v2_meta(song: &Path) {
+    let tag = match Tag::read_from_path(song) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("Song {:?} error: cannot read id3v2 metadata: {e}", song);
+            return;
+        }
+    };
 
-        match entry {
-            ME::Title(_) => if let Some(t) = tag.title() {
-                println!("title: {t}");
-            },
-
-            ME::Artist(_) => if let Some(artists) = tag.artists() && !artists.is_empty() {
-                print!("artist: ");
-                for (i, a) in artists.iter().enumerate() {
-                    print!("{a}");
-                    if i != artists.len() - 1 {
-                        print!("; ");
-                    } else {
-                        println!();
-                    }
-                }
-            },
-
-            ME::Album(_) => if let Some(a) = tag.album() {
-                println!("album: {a}");
-            },
-
-            ME::AlbumArtist(_) => if let Some(a) = tag.album_artist() {
-                println!("album artist: {a}");
-            },
-
-            ME::Genre(_) => if let genres = tag.genres_parsed() && !genres.is_empty() {
-                print!("genre: ");
-                for (i, g) in genres.iter().enumerate() {
-                    print!("{g}");
-                    if i != genres.len() - 1 {
-                        print!(" ");
-                    } else {
-                        println!();
-                    }
-                }
-            },
-
-            ME::Year(_) => if let Some(y) = tag.year() {
-                println!("year: {y}");
-            },
-
-            ME::Disc(_, _) => if let Some(d) = tag.disc() {
-                if let Some(t) = tag.total_discs() {
-                    println!("disc: {d}/{t}");
-                } else {
-                    println!("disc: {d}");
-                }
-            },
-
-            ME::Track(_, _) => if let Some(n) = tag.track() {
-                if let Some(t) = tag.total_tracks() {
-                    println!("track: {n}/{t}");
-                } else {
-                    println!("track: {n}");
-                }
-            },
+    println!("{} tags:", tag.version());
+    if let Some(t) = tag.title() {
+        println!("title: {t}");
+    }
+    if let Some(artists) = tag.artists() && !artists.is_empty() {
+        print!("artist: ");
+        for (i, a) in artists.iter().enumerate() {
+            print!("{a}");
+            if i != artists.len() - 1 {
+                print!("; ");
+            } else {
+                println!();
+            }
         }
     }
-}
-
-fn write_metadata<T: TagLike>(tag: &mut T, set_entries: &[cli::MetadataEntry]) {
-    let mut artists = Vec::new();
-    let mut genres = Vec::new();
-
-    for entry in set_entries {
-        use cli::MetadataEntry as ME;
-
-        match entry {
-            ME::Title(Some(v)) => tag.set_title(v),
-            ME::Title(None) => tag.remove_title(),
-
-            ME::Artist(Some(v)) => artists.push(v),
-            ME::Artist(None) => tag.remove_artist(),
-
-            ME::Album(Some(v)) => tag.set_album(v),
-            ME::Album(None) => tag.remove_album(),
-
-            ME::AlbumArtist(Some(v)) => tag.set_album_artist(v),
-            ME::AlbumArtist(None) => tag.remove_album_artist(),
-
-            ME::Genre(Some(v)) => genres.push(v),
-            ME::Genre(None) => tag.remove_genre(),
-
-            ME::Year(Some(v)) => tag.set_year(*v),
-            ME::Year(None) => tag.remove_year(),
-
-            ME::Disc(None, None) => tag.remove_disc(),
-            ME::Disc(Some(d), total) => {
-                tag.set_disc(*d);
-                if let Some(t) = total {
-                    tag.set_total_discs(*t);
-                } else {
-                    tag.remove_total_discs();
-                }
-            },
-
-            ME::Track(None, None) => tag.remove_track(),
-            ME::Track(Some(n), total) => {
-                tag.set_track(*n);
-                if let Some(t) = total {
-                    tag.set_total_tracks(*t);
-                } else {
-                    tag.remove_total_tracks();
-                }
-            },
-
-            _ => {},
+    if let Some(a) = tag.album() {
+        println!("album: {a}");
+    }
+    if let Some(a) = tag.album_artist() {
+        println!("album artist: {a}");
+    }
+    if let genres = tag.genres_parsed() && !genres.is_empty() {
+        print!("genre: ");
+        for (i, g) in genres.iter().enumerate() {
+            print!("{g}");
+            if i != genres.len() - 1 {
+                print!(" ");
+            } else {
+                println!();
+            }
         }
     }
-
-    if !artists.is_empty() {
-        tag.set_text_values("TPE1", artists);
+    if let Some(y) = tag.year() {
+        println!("year: {y}");
     }
-    if !genres.is_empty() {
-        tag.set_text_values("TCON", genres);
+    if let Some(d) = tag.disc() {
+        if let Some(t) = tag.total_discs() {
+            println!("disc: {d}/{t}");
+        } else {
+            println!("disc: {d}");
+        }
+    }
+    if let Some(n) = tag.track() {
+        if let Some(t) = tag.total_tracks() {
+            println!("track: {n}/{t}");
+        } else {
+            println!("track: {n}");
+        }
     }
 }
 
