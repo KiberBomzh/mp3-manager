@@ -8,6 +8,7 @@ pub struct Args {
 
     pub entries: Vec<MetadataEntry>,
     pub force: bool,
+    pub interactive: bool,
 
     pub base_path: String,
     pub template: String,
@@ -40,6 +41,7 @@ impl Args {
 
         let mut entries = Vec::new();
         let mut force = false;
+        let mut interactive = false;
 
         let mut base_path = String::new();
         let mut template = String::new();
@@ -66,9 +68,19 @@ impl Args {
                                 continue;
                             },
 
+                            "interactive" if !interactive => {
+                                interactive = true;
+                                continue;
+                            },
+
                             e => {
                                 if let Some(mut entry) = MetadataEntry::from(e, None) {
-                                    if let Some(v) = args.next() {
+                                    if interactive {
+                                        if !entries.contains(&entry) {
+                                            entries.push(entry);
+                                            continue;
+                                        }
+                                    } else if let Some(v) = args.next() {
                                         entry.set_value(Some(v));
                                         if !entries.contains(&entry) {
                                             entries.push(entry);
@@ -144,6 +156,11 @@ impl Args {
                                     continue;
                                 },
 
+                                'i' if !interactive => {
+                                    interactive = true;
+                                    continue;
+                                },
+
                                 't' | 'a' | 'g' | 'b' | 'A' | 'y' | 'd' | 'T' => {
                                     let mut entry = match short {
                                         't' => MetadataEntry::Title(None),
@@ -158,7 +175,12 @@ impl Args {
                                         // must be never reached
                                         _ => MetadataEntry::Title(None),
                                     };
-                                    if let Some(v) = &value {
+                                    if interactive {
+                                        if !entries.contains(&entry) {
+                                            entries.push(entry);
+                                            continue;
+                                        }
+                                    } else if let Some(v) = &value {
                                         entry.set_value(Some(v.clone()));
                                         if !entries.contains(&entry) {
                                             entries.push(entry);
@@ -233,10 +255,14 @@ impl Args {
             }
         }
 
+        if interactive && force {
+            return Err( "interactive and force are mutually exclusive!".into() );
+        }
+
 
         Ok(Self {
             inputs, recursive, command,
-            v1, v2, entries, force,
+            v1, v2, entries, force, interactive,
             base_path, template,
         })
     }
@@ -251,7 +277,7 @@ pub enum Command {
     Count,
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 pub enum MetadataEntry {
     Title(Option<String>),
     Artist(Option<String>),
@@ -283,7 +309,7 @@ impl MetadataEntry {
         }
     }
 
-    fn set_value(&mut self, value: Option<String>) {
+    pub fn set_value(&mut self, value: Option<String>) {
         match self {
             Self::Title(v)
             | Self::Artist(v)

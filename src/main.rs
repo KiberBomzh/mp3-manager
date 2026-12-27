@@ -196,9 +196,156 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
 
+                    let mut entries = Vec::new();
+                    for entry in &args.entries {
+                        let mut entry = entry.clone();
+                        let mut do_push = true;
+                        if args.interactive {
+                            use cli::MetadataEntry as ME;
+                            fn dialog(prompt: &str, initial_text: &str) -> dialoguer::Result<String> {
+                                dialoguer::Input::<String>::new()
+                                    .with_prompt(prompt)
+                                    .with_initial_text(initial_text)
+                                    .interact_text()
+                            }
+
+                            match entry {
+                                ME::Title(None) => {
+                                    let title = tag.title().unwrap_or("");
+                                    let new_title = dialog("title", title)?;
+                                    entry.set_value(Some(new_title));
+                                },
+
+                                ME::Artist(None) => {
+                                    let artists = tag.artists().unwrap_or(Vec::new());
+                                    for artist in &artists {
+                                        let new_artist = dialog("artist", artist)?;
+                                        entries.push(ME::Artist(Some(new_artist)));
+                                    }
+                                    if artists.is_empty() {
+                                        let new_artist = dialog("artist", "")?;
+                                        entry.set_value(Some(new_artist));
+                                    } else {
+                                        do_push = false;
+                                    }
+                                },
+
+                                ME::Genre(None) => {
+                                    let genres = tag.genres_parsed();
+                                    for genre in &genres {
+                                        let new_genre = dialog("genre", genre)?;
+                                        entries.push(ME::Genre(Some(new_genre)));
+                                    }
+                                    if genres.is_empty() {
+                                        let new_genre = dialog("genre", "")?;
+                                        entry.set_value(Some(new_genre));
+                                    } else {
+                                        do_push = false;
+                                    }
+                                },
+
+                                ME::Album(None) => {
+                                    let album = tag.album().unwrap_or("");
+                                    let new_album = dialog("album", album)?;
+                                    entry.set_value(Some(new_album));
+                                },
+
+                                ME::AlbumArtist(None) => {
+                                    let album_artist = tag.album_artist().unwrap_or("");
+                                    let new_artist = dialog("album-artist", album_artist)?;
+                                    entry.set_value(Some(new_artist));
+                                },
+
+                                ME::Year(None) => {
+                                    let year = tag.year()
+                                        .map(|y| y.to_string())
+                                        .unwrap_or(String::new());
+                                    let new_year = dialoguer::Input::<i32>::new()
+                                        .with_prompt("year")
+                                        .with_initial_text(year)
+                                        .interact_text()?;
+                                    entry.set_value(Some(new_year.to_string()));
+                                },
+
+                                ME::Disc(None, None) => {
+                                    let disc = tag.disc()
+                                        .map(|d| d.to_string())
+                                        .unwrap_or(String::new());
+                                    let total = tag.total_discs()
+                                        .map(|t| t.to_string())
+                                        .unwrap_or(String::new());
+
+                                    let new_disc = dialoguer::Input::<u32>::new()
+                                        .with_prompt("disc")
+                                        .with_initial_text(disc)
+                                        .interact_text()?;
+                                    let new_total = dialoguer::Input::<String>::new()
+                                        .with_prompt("total")
+                                        .with_initial_text(total)
+                                        .validate_with(|input: &String| -> Result<(), &str> {
+                                            if input.is_empty() {
+                                                Ok(())
+                                            } else if input.parse::<u32>().is_err() {
+                                                Err("cannot parse input into integer")
+                                            } else {
+                                                Ok(())
+                                            }
+                                        }).allow_empty(true)
+                                        .interact_text()?;
+
+                                    let new_value = if new_total.is_empty() {
+                                        new_disc.to_string()
+                                    } else {
+                                        format!("{new_disc}/{new_total}")
+                                    };
+                                    entry.set_value(Some(new_value));
+                                },
+
+                                ME::Track(None, None) => {
+                                    let track = tag.track()
+                                        .map(|t| t.to_string())
+                                        .unwrap_or(String::new());
+                                    let total = tag.total_tracks()
+                                        .map(|t| t.to_string())
+                                        .unwrap_or(String::new());
+
+                                    let new_track = dialoguer::Input::<u32>::new()
+                                        .with_prompt("track")
+                                        .with_initial_text(track)
+                                        .interact_text()?;
+                                    let new_total = dialoguer::Input::<String>::new()
+                                        .with_prompt("total")
+                                        .with_initial_text(total)
+                                        .validate_with(|input: &String| -> Result<(), &str> {
+                                            if input.is_empty() {
+                                                Ok(())
+                                            } else if input.parse::<u32>().is_err() {
+                                                Err("cannot parse input into integer")
+                                            } else {
+                                                Ok(())
+                                            }
+                                        }).allow_empty(true)
+                                        .interact_text()?;
+
+                                    let new_value = if new_total.is_empty() {
+                                        new_track.to_string()
+                                    } else {
+                                        format!("{new_track}/{new_total}")
+                                    };
+                                    entry.set_value(Some(new_value));
+                                },
+
+                                _ => {},
+                            }
+                        }
+                        if do_push {
+                            entries.push(entry);
+                        }
+                    }
+
                     let mut artists = Vec::new();
                     let mut genres = Vec::new();
-                    for entry in &args.entries {
+                    for entry in entries {
                         use cli::MetadataEntry as ME;
                         match entry {
                             ME::Title(Some(v)) => tag.set_title(v),
@@ -206,19 +353,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ME::Album(Some(v)) => tag.set_album(v),
                             ME::AlbumArtist(Some(v)) => tag.set_album_artist(v),
                             ME::Genre(Some(v)) => genres.push(v),
-                            ME::Year(Some(v)) => tag.set_year(*v),
+                            ME::Year(Some(v)) => tag.set_year(v),
                             ME::Disc(Some(d), total) => {
-                                tag.set_disc(*d);
+                                tag.set_disc(d);
                                 if let Some(t) = total {
-                                    tag.set_total_discs(*t);
+                                    tag.set_total_discs(t);
                                 } else {
                                     tag.remove_total_discs();
                                 }
                             },
                             ME::Track(Some(n), total) => {
-                                tag.set_track(*n);
+                                tag.set_track(n);
                                 if let Some(t) = total {
-                                    tag.set_total_tracks(*t);
+                                    tag.set_total_tracks(t);
                                 } else {
                                     tag.remove_total_tracks();
                                 }
