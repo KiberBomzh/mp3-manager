@@ -135,6 +135,7 @@ impl Args {
                         _ => return Err( format!("Unknown long argument: {:?}!", long).into() ),
                     }
                 } else {
+                    let mut value: Option<String> = None;
                     for short in arg[1..].chars() {
                         match command {
                             Command::Set => match short {
@@ -157,11 +158,18 @@ impl Args {
                                         // must be never reached
                                         _ => MetadataEntry::Title(None),
                                     };
-                                    if let Some(v) = args.next() {
+                                    if let Some(v) = &value {
+                                        entry.set_value(Some(v.clone()));
+                                        if !entries.contains(&entry) {
+                                            entries.push(entry);
+                                            continue;
+                                        }
+                                    } else if let Some(v) = args.next() {
+                                        value = Some(v.clone());
                                         entry.set_value(Some(v));
                                         if !entries.contains(&entry) {
                                             entries.push(entry);
-                                            break;
+                                            continue;
                                         }
                                     } else {
                                         return Err( format!("Missing value for short {:?} option!", short).into() );
