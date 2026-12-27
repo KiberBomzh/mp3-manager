@@ -4,6 +4,13 @@ use std::path::{PathBuf, Path};
 use id3::{Tag, TagLike, v1};
 
 
+const V1_STYLE: console::Style = console::Style::new().green().dim();
+const V2_STYLE: console::Style = console::Style::new().blue();
+
+fn log<T: std::fmt::Display>(s: T) {
+    eprintln!("{}", console::style(s).yellow().for_stderr());
+}
+
 struct Metadata {
     title: Option<String>,
     artist: Vec<String>,
@@ -15,6 +22,13 @@ struct Metadata {
     total_discs: Option<u32>,
     track: Option<u32>,
     total_tracks: Option<u32>,
+
+    is_title_v1: bool,
+    is_artist_v1: bool,
+    is_album_v1: bool,
+    is_genre_v1: bool,
+    is_year_v1: bool,
+    is_track_v1: bool,
 }
 impl Metadata {
     fn from_path(p: &Path) -> Self {
@@ -29,34 +43,57 @@ impl Metadata {
         let mut track = None;
         let mut total_tracks = None;
 
+        let mut is_title_v1 = true;
+        let mut is_artist_v1 = true;
+        let mut is_album_v1 = true;
+        let mut is_genre_v1 = true;
+        let mut is_year_v1 = true;
+        let mut is_track_v1 = true;
+
         if let Ok(v1) = v1::Tag::read_from_path(p) {
             if let Some(g) = v1.genre() {
                 genre.push(g.to_string());
             }
-            artist.push(v1.artist);
+            if !v1.artist.is_empty() {
+                artist.push(v1.artist);
+            }
 
-            title = Some(v1.title);
-            album = Some(v1.album);
-            year = Some(v1.year);
+            if !v1.title.is_empty() {
+                title = Some(v1.title);
+            }
+            if !v1.album.is_empty() {
+                album = Some(v1.album);
+            }
+            if !v1.year.is_empty() {
+                year = Some(v1.year);
+            }
             track = v1.track.map(|t| t.into());
         }
         if let Ok(v2) = Tag::read_from_path(p) {
             if let Some(artists) = v2.artists() {
                 artist = artists.into_iter().map(String::from).collect();
+                is_artist_v1 = false;
             }
-            genre = v2.genres_parsed().into_iter().map(String::from).collect();
+            let genres: Vec<String> = v2.genres_parsed().into_iter().map(String::from).collect();
+            if !genres.is_empty() {
+                genre = genres;
+                is_genre_v1 = false;
+            }
 
             if let Some(t) = v2.title().map(String::from) {
                 title = Some(t);
+                is_title_v1 = false;
             }
             if let Some(a) = v2.album().map(String::from) {
                 album = Some(a);
+                is_album_v1 = false;
             }
             if let Some(a) = v2.album_artist().map(String::from) {
                 album_artist = Some(a);
             }
             if let Some(y) = v2.year().map(|y| y.to_string()) {
                 year = Some(y);
+                is_year_v1 = false;
             }
             if let Some(d) = v2.disc() {
                 disc = Some(d);
@@ -66,6 +103,7 @@ impl Metadata {
             }
             if let Some(t) = v2.track() {
                 track = Some(t);
+                is_track_v1 = false;
             }
             if let Some(t) = v2.total_tracks() {
                 total_tracks = Some(t);
@@ -75,6 +113,7 @@ impl Metadata {
         Self {
             title, artist, album, album_artist, genre,
             year, disc, total_discs, track, total_tracks,
+            is_title_v1, is_artist_v1, is_album_v1, is_genre_v1, is_year_v1, is_track_v1,
         }
     }
 
@@ -93,27 +132,51 @@ impl Metadata {
 
     fn print(&self) {
         if let Some(t) = &self.title {
-            println!("title: {t}");
+            println!("{}: {t}", 
+                if self.is_title_v1 {
+                    V1_STYLE.apply_to("title")
+                } else {
+                    V2_STYLE.apply_to("title")
+                }
+            );
         }
         if !self.artist.is_empty() {
-            print!("artist: ");
+            print!("{}: ", 
+                if self.is_artist_v1 {
+                    V1_STYLE.apply_to("artist")
+                } else {
+                    V2_STYLE.apply_to("artist")
+                }
+            );
             for (i, a) in self.artist.iter().enumerate() {
                 print!("{a}");
                 if i != self.artist.len() - 1 {
-                    print!("; ");
+                    print!("{} ", console::style(";").dim());
                 } else {
                     println!();
                 }
             }
         }
         if let Some(a) = &self.album {
-            println!("album: {a}");
+            println!("{}: {a}",
+                if self.is_album_v1 {
+                    V1_STYLE.apply_to("album")
+                } else {
+                    V2_STYLE.apply_to("album")
+                }
+            );
         }
         if let Some(a) = &self.album_artist {
-            println!("album artist: {a}");
+            println!("{}: {a}", V2_STYLE.apply_to("album artist"));
         }
         if !self.genre.is_empty() {
-            print!("genre: ");
+            print!("{}: ",
+                if self.is_genre_v1 {
+                    V1_STYLE.apply_to("genre")
+                } else {
+                    V2_STYLE.apply_to("genre")
+                }
+            );
             for (i, g) in self.genre.iter().enumerate() {
                 print!("{g}");
                 if i != self.genre.len() - 1 {
@@ -124,20 +187,34 @@ impl Metadata {
             }
         }
         if let Some(y) = &self.year {
-            println!("year: {y}");
+            println!("{}: {y}",
+                if self.is_year_v1 {
+                    V1_STYLE.apply_to("year")
+                } else {
+                    V2_STYLE.apply_to("year")
+                }
+            );
         }
         if let Some(d) = self.disc {
+            print!("{}: ", V2_STYLE.apply_to("disc"));
             if let Some(t) = self.total_discs {
-                println!("disc: {d}/{t}");
+                println!("{d}/{t}");
             } else {
-                println!("disc: {d}");
+                println!("{d}");
             }
         }
         if let Some(n) = self.track {
+            print!("{}: ",
+                if self.is_track_v1 {
+                    V1_STYLE.apply_to("track")
+                } else {
+                    V2_STYLE.apply_to("track")
+                }
+            );
             if let Some(t) = self.total_tracks {
-                println!("track: {n}/{t}");
+                println!("{n}/{t}");
             } else {
-                println!("track: {n}");
+                println!("{n}");
             }
         }
     }
@@ -145,7 +222,7 @@ impl Metadata {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("{e}");
+        eprintln!("{}", console::style(e).red().for_stderr());
     }
 }
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -166,7 +243,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             println!();
                         }
                     }
-                    println!("Song: {:?}", song);
+                    println!("Song: {:?}", console::style(song).magenta());
                 }
 
                 if args.v1 {
@@ -195,7 +272,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         match Tag::read_from_path(&song) {
                             Ok(t) => t,
                             Err(e) => {
-                                eprintln!("Cannot read ID3v2 from song {:?}: {e}", song);
+                                log(format!("Cannot read ID3v2 from song {:?}: {e}", song));
                                 continue;
                             },
                         }
@@ -387,7 +464,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
 
                     if let Err(e) = tag.write_to_path(&song, tag.version()) {
-                        eprintln!("Cannot write ID3v2 to song {:?}: {e}", song);
+                        log(format!("Cannot write ID3v2 to song {:?}: {e}", song));
                         continue;
                     }
                 }
@@ -400,7 +477,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let mut tag = match Tag::read_from_path(&song) {
                         Ok(t) => t,
                         Err(e) => {
-                            eprintln!("Cannot read ID3v2 from song {:?}: {e}", song);
+                            log(format!("Cannot read ID3v2 from song {:?}: {e}", song));
                             continue;
                         },
                     };
@@ -420,7 +497,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     if let Err(e) = tag.write_to_path(&song, tag.version()) {
-                        eprintln!("Cannot write ID3v2 to song {:?}: {e}", song);
+                        log(format!("Cannot write ID3v2 to song {:?}: {e}", song));
                         continue;
                     }
                 }
@@ -428,13 +505,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if args.v1 {
                     match v1::Tag::remove_from_path(&song) {
                         Ok(_) => {},
-                        Err(e) => eprintln!("Error while removing id3v1 from {:?}: {e}", song),
+                        Err(e) => log(format!("Error while removing id3v1 from {:?}: {e}", song)),
                     }
                 }
                 if args.v2 {
                     match Tag::remove_from_path(&song) {
                         Ok(_) => {},
-                        Err(e) => eprintln!("Error while removing id3v2 from {:?}: {e}", song),
+                        Err(e) => log(format!("Error while removing id3v2 from {:?}: {e}", song)),
                     }
                 }
             }
@@ -448,7 +525,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 },
             };
             for song in inputs {
-                rename(&song, &path, &args.template, args.force);
+                if let Err(e) = rename(&song, &path, &args.template, args.force) {
+                    log(format!("Song {:?} error: {e}", song));
+                }
             }
         },
 
@@ -545,11 +624,10 @@ impl std::fmt::Display for MetadataKeyword {
 const FORBIDDEN_CHARS: [char; 10] = ['<', '>', ':', '/', '\\', '|', '?', '*', '`', '"'];
 
 // template format: {artists & <(>)}{album</>/{track>. {total-tracks>.}} - }{title}
-fn rename(song: &Path, base_path: &Path, template: &str, force: bool) {
+fn rename(song: &Path, base_path: &Path, template: &str, force: bool) -> Result<(), String> {
     let meta = Metadata::from_path(song);
     if meta.is_none() {
-        eprintln!("Song {:?}, cannot read metadata!", song);
-        return;
+        return Err( "cannot read metadata!".into() );
     }
 
     let mut s = String::new();
@@ -563,42 +641,36 @@ fn rename(song: &Path, base_path: &Path, template: &str, force: bool) {
     s.push_str(".mp3");
     let path = base_path.join(&s);
     if path.is_dir() || (path.exists() && !force) {
-        return;
+        return Err( format!("path: {:?} is already exists or is directory", path) );
     }
 
     if path == song {
-        return;
+        return Ok(());
     }
 
-    if !force {
+    if !force { // dry-run
         println!("{:?}", path);
-        if path.exists() {
-            println!("Such path is already exists!");
-        }
-        return;
+        return Ok(());
     }
 
     use std::fs;
     #[allow(clippy::collapsible_if)]
     if path.is_file() || path.is_symlink() {
         if let Err(e) = fs::remove_file(&path) {
-            eprintln!("Song {:?}, cannot remove exitsing file on target path: {e}!", song);
-            return;
+            return Err( format!("cannot remove exitsing file on target path: {e}") );
         }
     }
     if let Err(e) = fs::create_dir_all(path.parent().unwrap_or(&path)) {
-        eprintln!("Song {:?}, cannot create dirs for new path: {e}!", song);
-        return;
+        return Err( format!("cannot create dirs for new path: {e}") );
     }
     if let Err(e) = fs::copy(song, &path) {
-        eprintln!("Song {:?}, cannot copy song to new path: {e}!", song);
-        return;
+        return Err( format!("cannot copy song to new path: {e}") );
     }
     if let Err(e) = fs::remove_file(song) {
-        eprintln!("Song {:?}, cannot remove song on old path after copying: {e}!", song);
-        #[allow(clippy::needless_return)]
-        return;
+        return Err( format!("cannot remove song at old path after copying: {e}") );
     }
+
+    Ok(())
 }
 fn parse_template(
     s: &mut String,
@@ -698,21 +770,21 @@ fn print_id3v1_meta(song: &Path) {
     let tag = match v1::Tag::read_from_path(song) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("Song {:?} error: cannot read id3v1 metadata: {e}", song);
+            log(format!("Song {:?} error: cannot read id3v1 metadata: {e}", song));
             return;
         },
     };
 
     println!("ID3v1 tags:");
-    println!("title: {}", tag.title);
-    println!("artist: {}", tag.artist);
-    println!("album: {}", tag.album);
-    println!("year: {}", tag.year);
+    println!("{}: {}", V1_STYLE.apply_to("title"), tag.title);
+    println!("{}: {}", V1_STYLE.apply_to("artist"), tag.artist);
+    println!("{}: {}", V1_STYLE.apply_to("album"), tag.album);
+    println!("{}: {}", V1_STYLE.apply_to("year"), tag.year);
     if let Some(n) = tag.track {
-        println!("track number: {n}");
+        println!("{}: {n}", V1_STYLE.apply_to("track"));
     }
     if let Some(g) = tag.genre() {
-        println!("genre: {g}");
+        println!("{}: {g}", V1_STYLE.apply_to("genre"));
     }
 }
 
@@ -720,17 +792,17 @@ fn print_id3v2_meta(song: &Path) {
     let tag = match Tag::read_from_path(song) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("Song {:?} error: cannot read id3v2 metadata: {e}", song);
+            log(format!("Song {:?} error: cannot read id3v2 metadata: {e}", song));
             return;
         }
     };
 
     println!("{} tags:", tag.version());
     if let Some(t) = tag.title() {
-        println!("title: {t}");
+        println!("{}: {t}", V2_STYLE.apply_to("title"));
     }
     if let Some(artists) = tag.artists() && !artists.is_empty() {
-        print!("artist: ");
+        print!("{}: ", V2_STYLE.apply_to("artist"));
         for (i, a) in artists.iter().enumerate() {
             print!("{a}");
             if i != artists.len() - 1 {
@@ -741,13 +813,13 @@ fn print_id3v2_meta(song: &Path) {
         }
     }
     if let Some(a) = tag.album() {
-        println!("album: {a}");
+        println!("{}: {a}", V2_STYLE.apply_to("album"));
     }
     if let Some(a) = tag.album_artist() {
-        println!("album artist: {a}");
+        println!("{}: {a}", V2_STYLE.apply_to("album artist"));
     }
     if let genres = tag.genres_parsed() && !genres.is_empty() {
-        print!("genre: ");
+        print!("{}: ", V2_STYLE.apply_to("genre"));
         for (i, g) in genres.iter().enumerate() {
             print!("{g}");
             if i != genres.len() - 1 {
@@ -758,20 +830,22 @@ fn print_id3v2_meta(song: &Path) {
         }
     }
     if let Some(y) = tag.year() {
-        println!("year: {y}");
+        println!("{}: {y}", V2_STYLE.apply_to("year"));
     }
     if let Some(d) = tag.disc() {
+        print!("{}: ", V2_STYLE.apply_to("disc"));
         if let Some(t) = tag.total_discs() {
-            println!("disc: {d}/{t}");
+            println!("{d}/{t}");
         } else {
-            println!("disc: {d}");
+            println!("{d}");
         }
     }
     if let Some(n) = tag.track() {
+        print!("{}: ", V2_STYLE.apply_to("track"));
         if let Some(t) = tag.total_tracks() {
-            println!("track: {n}/{t}");
+            println!("{n}/{t}");
         } else {
-            println!("track: {n}");
+            println!("{n}");
         }
     }
 }

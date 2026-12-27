@@ -105,6 +105,7 @@ dependencies = [
 name = "mp3-manager"
 version = "0.1.0"
 dependencies = [
+ "console",
  "dialoguer",
  "id3",
 ]

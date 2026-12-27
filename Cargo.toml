@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+console = "0.16.8"
 dialoguer = { version = "0.12.1", default-features = false }
 id3 = "1.17.6"
