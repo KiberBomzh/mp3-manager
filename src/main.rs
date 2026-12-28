@@ -583,11 +583,29 @@ impl MetadataKeyword {
             Self::Album => meta.album.clone(),
             Self::AlbumArtist => meta.album_artist.clone(),
             Self::Year => meta.year.clone(),
-            Self::Disc => meta.disc.map(|v| v.to_string()),
             Self::TotalDiscs => meta.total_discs.map(|v| v.to_string()),
-            Self::Track => meta.track.map(|v| v.to_string()),
             Self::TotalTracks => meta.total_tracks.map(|v| v.to_string()),
+            
+            Self::Disc => if let Some(d) = meta.disc {
+                if let Some(t) = meta.total_discs {
+                    Some(Self::with_padding(&d.to_string(), &t.to_string()))
+                } else {
+                    Some(d.to_string())
+                }
+            } else { None },
+
+            Self::Track => if let Some(n) = meta.track {
+                if let Some(t) = meta.total_tracks {
+                    Some(Self::with_padding(&n.to_string(), &t.to_string()))
+                } else {
+                    Some(n.to_string())
+                }
+            } else { None },
         }
+    }
+
+    fn with_padding(number: &str, total: &str) -> String {
+        format!("{}{number}", "0".repeat(total.len() - number.len()))
     }
 }
 impl std::fmt::Display for MetadataKeyword {
