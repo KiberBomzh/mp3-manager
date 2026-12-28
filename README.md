@@ -17,6 +17,7 @@ If there isn't metadata will be printed a warning.
 #### Flags
 - `--v1` - Print all ID3v1 metadata.
 - `--v2` - Print all ID3v2 metadata.
+
 if `--v1` and `--v2` is mixed then will be printed all ID3v1 metadata then all ID3v2 metadata.
 
 ### set
@@ -64,17 +65,25 @@ If you want to set multiple artists or multiple genres (only ID3v2.4 or later) y
 Rename inputs using given template and base path.
 Default behavior is dry-run (just print new path). For realy moving files use `--force`.
 
+#### Arguments
+- `-p`, `--base-path` `PATH` - Base path for renaming. The path must be a directory and must exists.
+- `-t`, `--template` `TEMPLATE` - Template for renaming.
+- `-f`, `--force` - Flag. Really move file. If file at target path is already exitsts the file will be rewriten.
+
 #### Template syntax
 Here is an example: "`{artists & <(>)}{album</>/{track>. {total-tracks>.}} - }{title}`" .
-*Let's break it apart*:
 
-First part will be: "`{artists & <(>)}`".
+**Let's break it apart:**
+
+**First part** will be: "`{artists & <(>)}`".
+
 Where "`artists`" is a keyword, "` & `" is a separator between artists, "`<(`" is text before and "`>)`" text after.
 If artist is only one this part will be unwraped in "(One Artist)". If there's a more than one artist it will be "(One & Two & Three)".
 If you want to use only the first artist even when there's more than one artist then you should use "`artist`" keyword.
-There's also "`genres`" and "`genre`" keywords that work the same. Other keywords doesn't have multiple variants.
+There's also "`genres`" and "`genre`" keywords that work the same. Other keywords don't have multiple variants.
 
-Second part will be: "`{album</>/{track>. {total-tracks>.}} - }`".
+**Second part** will be: "`{album</>/{track>. {total-tracks>.}} - }`".
+
 Pretty long, isn't it? Don't worry, actually this is three keywords. Here, look:
 ```
 {
@@ -98,7 +107,8 @@ If there's not any album then it part will be droped.
 And if there's an album, but there's not a track then track and total-tracks will be droped.
 But not "` - `", because it's a part of album keyword (text after).
 
-Okay, the last part is: "`{title}`".
+Okay, **the last part** is: "`{title}`".
+
 This is just plain keyword. With title "Some Song Title" it will be unwraped in "Some Song Title".
 
 So, let's collect it in one file name. Song metadata will be:
@@ -119,11 +129,6 @@ Then, with base path "`/home/user/Music`" full song path will be:
 - `total-discs`
 - `track`
 - `total-tracks`
-
-#### Arguments
-- `-p`, `--base-path` `PATH` - Base path for renaming. The path must be a directory and must exists.
-- `-t`, `--template` `TEMPLATE` - Template for renaming.
-- `-f`, `--force` - Flag. Really move file. If file at target path is already exitsts the file will be rewriten.
 
 ### count
 Just print total inputs count.
