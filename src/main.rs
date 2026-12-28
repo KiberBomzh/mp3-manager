@@ -473,8 +473,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             ME::AlbumArtist(None) => tag.remove_album_artist(),
                             ME::Genre(None) => tag.remove_genre(),
                             ME::Year(None) => tag.remove_year(),
-                            ME::Disc(None, None) => tag.remove_disc(),
-                            ME::Track(None, None) => tag.remove_track(),
+                            ME::Disc(None, None) => {
+                                tag.remove_disc();
+                                tag.remove_total_discs();
+                            },
+                            ME::Track(None, None) => {
+                                tag.remove_track();
+                                tag.remove_total_tracks();
+                            },
 
                             _ => {},
                         }
