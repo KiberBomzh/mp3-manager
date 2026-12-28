@@ -29,6 +29,15 @@ If there isn't v2 metadata will be printed a warning, song will be skiped.
 - `-i`, `--interactive` - Read field and offer it for editing. Mutually exclusive with `--force`. All field options after this flag must *not* have a value.
 
 #### Options
+- `-t`, `--title` `VALUE` - Set `VALUE` to title field.
+- `-a`, `--artist` `VALUE` - Set `VALUE` to artist field.
+- `-b`, `--album` `VALUE` - Set `VALUE` to album field.
+- `-A`, `--album-artist` `VALUE` - Set `VALUE` to album-artist field.
+- `-g`, `--genre` `VALUE` - Set `VALUE` to genre field.
+- `-y`, `--year` `VALUE` - Set `VALUE` to year field.
+- `-d`, `--disc` `VALUE` - Set `VALUE` to disc field. Total discs can be set with next `VALUE`: `d/t`. Where `d` is disc and `t` is total discs
+- `-T`, `--track` `VALUE` - Set `VALUE` to track field. Total tracks can be set with next `VALUE`: `n/t`. Where `n` is track and `t` is total tracks
+
 It is possible to set one value to multiple fields.
 For example `-aAt` `VALUE` will set `VALUE` for artist, album-artist and title.
 
@@ -38,15 +47,6 @@ Here is an example: `-T 7/12` `--year 2010` `--interactive` `--artist` `-A`.
 Or even: `-Aaitd` `VALUE`, where `VALUE` will be set only for album-artist and artist, but title and disc will be set interactive.
 
 If you want to set multiple artists or multiple genres (only ID3v2.4 or later) you can use something like this: `--artist First` `--artist Second`
-
-- `-t`, `--title` `VALUE` - Set `VALUE` to title field.
-- `-a`, `--artist` `VALUE` - Set `VALUE` to artist field.
-- `-b`, `--album` `VALUE` - Set `VALUE` to album field.
-- `-A`, `--album-artist` `VALUE` - Set `VALUE` to album-artist field.
-- `-g`, `--genre` `VALUE` - Set `VALUE` to genre field.
-- `-y`, `--year` `VALUE` - Set `VALUE` to year field.
-- `-d`, `--disc` `VALUE` - Set `VALUE` to disc field. Total discs can be set with next `VALUE`: `d/t`. Where `d` is disc and `t` is total discs
-- `-T`, `--track` `VALUE` - Set `VALUE` to track field. Total tracks can be set with next `VALUE`: `n/t`. Where `n` is track and `t` is total tracks
 
 ### remove
 #### Flags
