@@ -661,21 +661,19 @@ fn rename(song: &Path, base_path: &Path, template: &str, force: bool) -> Result<
     }
 
     use std::fs;
-    #[allow(clippy::collapsible_if)]
     if path.is_file() || path.is_symlink() {
-        if let Err(e) = fs::remove_file(&path) {
-            return Err( format!("cannot remove exitsing file on target path: {e}") );
-        }
+        fs::remove_file(&path)
+            .map_err(|e| format!("cannot remove exitsing file on target path: {e}") )?;
     }
-    if let Err(e) = fs::create_dir_all(path.parent().unwrap_or(&path)) {
-        return Err( format!("cannot create dirs for new path: {e}") );
+    fs::create_dir_all(path.parent().unwrap_or(&path))
+        .map_err(|e| format!("cannot create dirs for new path: {e}") )?;
+    if fs::rename(song, &path).is_ok() { // try to move, first
+        return Ok(());
     }
-    if let Err(e) = fs::copy(song, &path) {
-        return Err( format!("cannot copy song to new path: {e}") );
-    }
-    if let Err(e) = fs::remove_file(song) {
-        return Err( format!("cannot remove song at old path after copying: {e}") );
-    }
+
+    // if not, try to copy and then remove old file
+    fs::copy(song, &path).map_err(|e| format!("cannot copy song to new path: {e}") )?;
+    fs::remove_file(song).map_err(|e| format!("cannot remove song at old path after copying: {e}") )?;
 
     Ok(())
 }
