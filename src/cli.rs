@@ -1,3 +1,51 @@
+pub const HELP_MSG: &str = r#"Usage: mp3-manager [COMMAND] [OPTIONS] [INPUTS]...
+
+Global arguments:
+    [INPUTS]...                 Input files/dirs
+    -r, --recursive             Search inputs in subdirs
+
+Commands:
+    print                       Print metadata
+    set                         Set metadata
+    remove                      Remove metadata
+    rename                      Rename inputs with template
+    count                       Count and print inputs
+    help                        Show this message and exit
+
+print:
+    --v1                        Print ID3v1 metadata
+    --v2                        Print ID3v2 metadata
+
+set:
+    --force                     Remove old v2 metadata and write new
+    --interactive               Offer to edit metadata fields
+    -t, --title VALUE           Set VALUE to title
+    -a, --artist VALUE          Set VALUE to artist
+    -b, --album VALUE           Set VALUE to album
+    -A, --album-artist VALUE    Set VALUE to album-artist
+    -g, --genre VALUE           Set VALUE to genre
+    -y, --year VALUE            Set VALUE to year
+    -d, --disc VALUE            Set VALUE to disc
+    -T, --track VALUE           Set VALUE to track
+
+remove:
+    --v1                        Remove all v1 metadata
+    --v2                        Remove all v2 metadata
+    --title                     Remove title
+    --artist                    Remove artist
+    --album                     Remove album
+    --album-artist              Remove album-artist
+    --genre                     Remove genre
+    --year                      Remove year
+    --disc                      Remove disc
+    --track                     Remove track
+
+rename:
+    -f, --force                 Really rename file, dry-run by default
+    -p, --base-path PATH        Base path for renaming
+    -t, --template TEMPLATE     Template for renaming
+"#;
+
 pub struct Args {
     pub inputs: Vec<String>,
     pub recursive: bool,
@@ -26,6 +74,10 @@ impl Args {
                 "remove" => Command::Remove,
                 "rename" => Command::Rename,
                 "count" => Command::Count,
+                "-h" | "--help" | "help" => {
+                    print!("{}", HELP_MSG);
+                    std::process::exit(0);
+                },
                 u => return Err( format!("Unknown command {:?}!", u) ),
             }
         } else {
